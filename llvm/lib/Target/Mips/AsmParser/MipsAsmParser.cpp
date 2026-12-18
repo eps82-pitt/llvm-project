@@ -7601,12 +7601,12 @@ ParseStatus MipsAsmParser::parseRegisterList(OperandVector &Operands) {
 
 ParseStatus MipsAsmParser::parseNMRegisterList(OperandVector &Operands) {
   MCAsmParser &Parser = getParser();
-  const unsigned MaxSize = 16;
-  SmallVector<MCRegister, 16> Regs;
+  const unsigned MaxSize = 15;
+  SmallVector<MCRegister, MaxSize> Regs;
   MCRegister Reg;
   MCRegister PrevReg = Mips::NoRegister;
   bool RegRange = false;
-  SmallVector<std::unique_ptr<MCParsedAsmOperand>, 16> TmpOperands;
+  SmallVector<std::unique_ptr<MCParsedAsmOperand>, MaxSize> TmpOperands;
   MipsOperand *FirstRegOpnd = nullptr;
 
   SMLoc S = Parser.getTok().getLoc();
@@ -7632,9 +7632,6 @@ ParseStatus MipsAsmParser::parseNMRegisterList(OperandVector &Operands) {
       RegRange = false;
     } else if (PrevReg == Mips::RA && Reg != Mips::R16 && Reg != Mips::GP) {
       Error(E, "register sequence must continue at $s0 or $gp after $ra");
-      return ParseStatus::Failure;
-    } else if (Regs.size() == MaxSize) {
-      Error(E, "too many registers in list");
       return ParseStatus::Failure;
     } else if ((PrevReg != Mips::RA) && (PrevReg != Mips::NoRegister) &&
                (RegOpnd.getGPR32RegNext(-1) != PrevReg) && (Reg != Mips::GP)) {
@@ -7665,6 +7662,12 @@ ParseStatus MipsAsmParser::parseNMRegisterList(OperandVector &Operands) {
     PrevReg = Reg;
   }
 
+  // The SAVE/RESTORE encoding has a 4-bit register count field.
+  if (Regs.size() > MaxSize) {
+    Error(S, "too many registers in list");
+    return ParseStatus::Failure;
+  }
+
   /* Parse an alternate format with count and start-reg instead
      of register list  */
   if (Regs.size() == 0) {
@@ -7672,7 +7675,7 @@ ParseStatus MipsAsmParser::parseNMRegisterList(OperandVector &Operands) {
       unsigned Count = Parser.getTok().getIntVal();
       Lex();
       SMLoc E = Parser.getTok().getLoc();
-      if (Count > 16) {
+      if (Count > MaxSize) {
         Error(E, "too many registers in list");
         return ParseStatus::Failure;
       }
@@ -7687,9 +7690,12 @@ ParseStatus MipsAsmParser::parseNMRegisterList(OperandVector &Operands) {
         if (parseAnyRegister(TmpOperands).isSuccess()) {
           MipsOperand &RegOpnd =
               static_cast<MipsOperand &>(*TmpOperands.back());
-          unsigned Delta = 1;
-          while (Delta < Count)
-            Regs.push_back(RegOpnd.getGPR32RegNext(Delta++));
+          // Wrap from $ra back to $s0 ($31 -> $16).
+          unsigned First = getContext().getRegisterInfo()->getEncodingValue(
+              RegOpnd.getGPR32Reg());
+          for (unsigned I = 0; I < Count; ++I)
+            Regs.push_back(
+                RegOpnd.getGPR32RegNext(First + I < 32 ? I : int(I) - 16));
         } else
           return ParseStatus::Failure;
       }
