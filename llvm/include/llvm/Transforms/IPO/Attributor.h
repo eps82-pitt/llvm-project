@@ -2552,6 +2552,11 @@ private:
   /// Also adjust the state if we know further updates are not necessary.
   LLVM_ABI ChangeStatus updateAA(AbstractAttribute &AA);
 
+  /// Return the liveness attribute of \p F in the call base context \p CBCtx.
+  const AAIsDead *getFunctionLiveness(const Function &F,
+                                      const IRPosition::CallBaseContext *CBCtx,
+                                      const AbstractAttribute *QueryingAA);
+
   /// Remember the dependences on the top of the dependence stack such that they
   /// may trigger further updates. (\see DependenceStack)
   void rememberDependences();

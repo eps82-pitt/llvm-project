@@ -1599,6 +1599,20 @@ bool Attributor::isAssumedDead(const Use &U,
                        UsedAssumedInformation, CheckBBLivenessOnly, DepClass);
 }
 
+const AAIsDead *
+Attributor::getFunctionLiveness(const Function &F,
+                                const IRPosition::CallBaseContext *CBCtx,
+                                const AbstractAttribute *QueryingAA) {
+  const IRPosition FnPos = IRPosition::function(F, CBCtx);
+  // This is a very frequent query, and the attribute almost always exists. Look
+  // it up directly, as a call of getOrCreateAAFor costs more than the lookup.
+  if (const auto *LivenessAA =
+          lookupAAFor<AAIsDead>(FnPos, QueryingAA, DepClassTy::NONE,
+                                /*AllowInvalidState=*/true))
+    return LivenessAA;
+  return getOrCreateAAFor<AAIsDead>(FnPos, QueryingAA, DepClassTy::NONE);
+}
+
 bool Attributor::isAssumedDead(const Instruction &I,
                                const AbstractAttribute *QueryingAA,
                                const AAIsDead *FnLivenessAA,
@@ -1615,8 +1629,7 @@ bool Attributor::isAssumedDead(const Instruction &I,
 
   const Function &F = *I.getFunction();
   if (!FnLivenessAA || FnLivenessAA->getAnchorScope() != &F)
-    FnLivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(F, CBCtx),
-                                              QueryingAA, DepClassTy::NONE);
+    FnLivenessAA = getFunctionLiveness(F, CBCtx, QueryingAA);
 
   // Don't use recursive reasoning.
   if (!FnLivenessAA || QueryingAA == FnLivenessAA)
@@ -1723,10 +1736,8 @@ bool Attributor::isAssumedDead(const BasicBlock &BB,
   const IRPosition::CallBaseContext *CBCtx =
       QueryingAA ? QueryingAA->getCallBaseContext() : nullptr;
   const Function &F = *BB.getParent();
-  if (!FnLivenessAA || FnLivenessAA->getAnchorScope() != &F) {
-    FnLivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(F, CBCtx),
-                                              QueryingAA, DepClassTy::NONE);
-  }
+  if (!FnLivenessAA || FnLivenessAA->getAnchorScope() != &F)
+    FnLivenessAA = getFunctionLiveness(F, CBCtx, QueryingAA);
 
   // Don't use recursive reasoning.
   if (!FnLivenessAA || QueryingAA == FnLivenessAA)
@@ -1804,8 +1815,7 @@ bool Attributor::checkForAllUses(
 
   const Function *ScopeFn = IRP.getAnchorScope();
   const auto *LivenessAA =
-      ScopeFn ? getAAFor<AAIsDead>(QueryingAA, IRPosition::function(*ScopeFn),
-                                   DepClassTy::NONE)
+      ScopeFn ? getFunctionLiveness(*ScopeFn, /*CBCtx=*/nullptr, &QueryingAA)
               : nullptr;
 
   while (!Worklist.empty()) {
@@ -2059,8 +2069,7 @@ bool Attributor::checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
   if (!IncludeAssumedDead && Configuration.UseLiveness) {
     const IRPosition::CallBaseContext *CBCtx =
         QueryingAA ? QueryingAA->getCallBaseContext() : nullptr;
-    LivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(*Fn, CBCtx),
-                                            QueryingAA, DepClassTy::NONE);
+    LivenessAA = getFunctionLiveness(*Fn, CBCtx, QueryingAA);
   }
 
   auto &OpcodeInstMap = InfoCache.getOpcodeInstMapForFunction(*Fn);
@@ -2095,9 +2104,8 @@ bool Attributor::checkForAllReadWriteInstructions(
   if (!AssociatedFunction)
     return false;
 
-  const IRPosition &QueryIRP = IRPosition::function(*AssociatedFunction);
   const auto *LivenessAA =
-      getAAFor<AAIsDead>(QueryingAA, QueryIRP, DepClassTy::NONE);
+      getFunctionLiveness(*AssociatedFunction, /*CBCtx=*/nullptr, &QueryingAA);
 
   for (Instruction *I :
        InfoCache.getReadOrWriteInstsForFunction(*AssociatedFunction)) {
