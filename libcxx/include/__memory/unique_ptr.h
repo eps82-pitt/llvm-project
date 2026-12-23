@@ -475,6 +475,9 @@ public:
             __enable_if_t<_CheckArrayPointerConversion<_Ptr>::value, int> = 0>
   unique_ptr(_Ptr, __libcpp_remove_reference_t<deleter_type>&&) = delete;
 
+  template <class _Deleter = deleter_type, __enable_if_t<is_reference<_Deleter>::value, int> = 0>
+  unique_ptr(nullptr_t, __libcpp_remove_reference_t<deleter_type>&&) = delete;
+
   _LIBCPP_CONSTEXPR_SINCE_CXX23 unique_ptr(_If<is_move_constructible<_Dp>::value, unique_ptr&&, __nat> __u) _NOEXCEPT
       : __ptr_(__u.release()),
         __deleter_(std::forward<deleter_type>(__u.get_deleter())),

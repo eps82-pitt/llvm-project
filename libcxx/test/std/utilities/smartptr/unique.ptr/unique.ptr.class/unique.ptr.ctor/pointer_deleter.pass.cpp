@@ -24,6 +24,7 @@
 
 #include <memory>
 #include <cassert>
+#include <cstddef>
 
 #include "test_macros.h"
 #include "unique_ptr_test_helper.h"
@@ -91,6 +92,10 @@ TEST_CONSTEXPR_CXX23 void test_sfinae() {
     static_assert(std::is_constructible<U, int*, D&>::value, "");
     static_assert(!std::is_constructible<U, int*, D&&>::value, "");
     static_assert(!std::is_constructible<U, int*, const D&&>::value, "");
+    static_assert(!std::is_constructible<U, std::nullptr_t, D const&>::value, "");
+    static_assert(std::is_constructible<U, std::nullptr_t, D&>::value, "");
+    static_assert(!std::is_constructible<U, std::nullptr_t, D&&>::value, "");
+    static_assert(!std::is_constructible<U, std::nullptr_t, const D&&>::value, "");
   }
   {
     using D = NoCopyMoveDeleter;
@@ -99,6 +104,10 @@ TEST_CONSTEXPR_CXX23 void test_sfinae() {
     static_assert(std::is_constructible<U, int*, D&>::value, "");
     static_assert(!std::is_constructible<U, int*, D&&>::value, "");
     static_assert(!std::is_constructible<U, int*, const D&&>::value, "");
+    static_assert(std::is_constructible<U, std::nullptr_t, D const&>::value, "");
+    static_assert(std::is_constructible<U, std::nullptr_t, D&>::value, "");
+    static_assert(!std::is_constructible<U, std::nullptr_t, D&&>::value, "");
+    static_assert(!std::is_constructible<U, std::nullptr_t, const D&&>::value, "");
   }
 #endif
 }
